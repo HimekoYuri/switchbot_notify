@@ -245,7 +245,7 @@ def perform_authorization_checks(event, context):
 
 def validate_environment_variables():
     """環境変数の検証"""
-    required_vars = ['DEVICE_ID', 'TOKEN', 'SECRET', 'SWITCHBOT', 'DISCORD', 'USER_ID']
+    required_vars = ['DEVICE_ID', 'CO2_DEVICE_ID', 'TOKEN', 'SECRET', 'SWITCHBOT', 'DISCORD', 'USER_ID']
     missing_vars = []
     
     for var in required_vars:
@@ -322,7 +322,7 @@ def get_switchbot_data(device_id, token, secret, switchbot_url):
         # リクエスト情報をログ出力（機密情報は除外）
         safe_log_info(f"SwitchBot APIリクエスト: {url}")
         
-        response = requests.get(url, headers=headers, timeout=30)
+        response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
         
         data = response.json()
@@ -350,32 +350,50 @@ def get_switchbot_data(device_id, token, secret, switchbot_url):
         safe_log_error(f"SwitchBotデータ取得エラー: {str(e)}")
         raise
 
-def send_discord_notification(devices_data, discord_url, user_id):
+def get_sensor_readings(device_id, token, secret, switchbot_url, keys):
+    """センサーの測定値を取得（取得できない場合はNoneを返し、もう一方の機器の通知は継続する）"""
+    try:
+        body = get_switchbot_data(device_id, token, secret, switchbot_url)
+        readings = {}
+        for key in keys:
+            value = body.get(key)
+            if value is None:
+                raise ValueError(f"{key}データが取得できません")
+            float(value)  # 数値の検証
+            readings[key] = value
+        return readings
+    except Exception as e:
+        safe_log_error(f"測定値取得エラー: {str(e)}")
+        return None
+
+def build_message(user_id, bedroom, living):
+    """通知メッセージの組み立て（bedroom: 既存の温湿度計, living: CO2計）"""
+    if bedroom is None and living is None:
+        raise ValueError("どの機器からも測定値を取得できません")
+    
+    if bedroom is None:
+        bedroom_text = "取得失敗"
+    else:
+        bedroom_text = f"気温：{bedroom['temperature']}℃, 湿度：{bedroom['humidity']}%"
+    
+    if living is None:
+        living_text = "取得失敗"
+        co2_text = "取得失敗"
+    else:
+        living_text = f"温度：{living['temperature']}℃, 湿度：{living['humidity']}%"
+        co2_text = f"{living['CO2']}ppm"
+    
+    return f"<@{user_id}> 寝室（{bedroom_text}） 居室（{living_text}） CO2量：{co2_text}"
+
+def send_discord_notification(message, discord_url):
     """Discord通知送信"""
     try:
-        # データの検証
-        if not isinstance(devices_data, dict):
-            raise ValueError("デバイスデータが無効です")
-        
-        temperature = devices_data.get('temperature')
-        humidity = devices_data.get('humidity')
-        
-        if temperature is None or humidity is None:
-            raise ValueError("温度または湿度データが取得できません")
-        
-        # 数値の検証
-        try:
-            temp_float = float(temperature)
-            humid_float = float(humidity)
-        except (ValueError, TypeError):
-            raise ValueError("温度または湿度データが数値ではありません")
-        
         headers = {
             "Content-Type": "application/json"
         }
         
         payload = {
-            "content": f"<@{user_id}> 気温：{temperature} ℃, 湿度：{humidity}%"
+            "content": message
         }
         
         # 機密情報をマスクしてログ出力
@@ -417,6 +435,7 @@ def lambda_handler(event, context):
         
         # 環境変数取得
         device_id = os.getenv('DEVICE_ID')
+        co2_device_id = os.getenv('CO2_DEVICE_ID')
         token = os.getenv('TOKEN')
         secret = os.getenv('SECRET')
         switchbot_url = os.getenv('SWITCHBOT')
@@ -424,10 +443,13 @@ def lambda_handler(event, context):
         user_id = os.getenv('USER_ID')
         
         # SwitchBotからデータ取得
-        devices_data = get_switchbot_data(device_id, token, secret, switchbot_url)
+        bedroom = get_sensor_readings(
+            device_id, token, secret, switchbot_url, ['temperature', 'humidity'])
+        living = get_sensor_readings(
+            co2_device_id, token, secret, switchbot_url, ['temperature', 'humidity', 'CO2'])
         
         # Discord通知送信
-        send_discord_notification(devices_data, discord_url, user_id)
+        send_discord_notification(build_message(user_id, bedroom, living), discord_url)
         
         safe_log_info("温度・湿度通知処理完了")
         
