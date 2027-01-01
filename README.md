@@ -37,6 +37,22 @@ SwitchBotの鍵（スマートロック）を登録している場合、この�
 
 Webhookの登録URLは変えなくて大丈夫です。
 
+# 鍵のイベントを受け取るLambda（05.sendLockStatusDB.py）
+
+SwitchBotのWebhookを受け取り、鍵の状態が変わったときだけDynamoDBの `keyStatus` を更新します。登録した鍵から届いた、前後5分以内のイベントかどうかも確認します。
+
+環境変数
+
+| 名前 | 内容 |
+|---|---|
+| `DEVICE_MAC_WOLOCKPRO` | Lock Proの機器ID |
+| `DEVICE_MAC_WOLOCK` | Lockの機器ID |
+| `SENDER_CHECK_ENFORCE` | `true` で確認できない鍵のイベントを拒否、それ以外は記録のみ |
+
+- 機器IDは、SwitchBot APIの `/v1.1/devices` で取得できます。**実際の値はリポジトリに書かないでください。**
+- 初めて設定するときは「記録のみ」で始め、ログの「送信元の確認：OK」を確かめてから `true` にしてください。
+- 鍵を買い替えたときは、機器IDの更新が必要です。
+
 # Use this program manual
 
 Please check this [blog site page](https://kohaku-kageroh.hatenablog.com/entry/20241209/1733746235).
