@@ -27,6 +27,16 @@ this is a switch bot event to notify discord.
 
 [yamamanx](https://www.yamamanx.com/lambda-function-update-environment/)様
 
+# 注意：構築し直したときは、鍵の施錠位置を登録し直す
+
+SwitchBotの鍵（スマートロック）を登録している場合、この仕組みを構築し直したときや、SwitchBotアプリで機器を登録し直したときは、**鍵の施錠位置の登録し直しが必要です。** 登録し直さないと、鍵の開け閉めがAWSに届かず、Discordに通知されないことがあります。
+
+1. SwitchBotアプリで鍵の設定を開き、施錠位置を登録し直す（鍵が複数あるときは、すべての鍵で行う）
+2. 実際に鍵がかかることを確かめる
+3. 鍵を1回開け閉めし、Discordに通知が届くことを確かめる
+
+Webhookの登録URLは変えなくて大丈夫です。
+
 # Use this program manual
 
 Please check this [blog site page](https://kohaku-kageroh.hatenablog.com/entry/20241209/1733746235).
